@@ -1,0 +1,17 @@
+# Political Card Maker .htaccess
+
+Options -Indexes
+
+<FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Protect storage and includes
+    RewriteRule ^includes/ - [F,L]
+    RewriteRule ^storage/ - [F,L]
+</IfModule>

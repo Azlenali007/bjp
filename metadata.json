@@ -1,0 +1,6 @@
+{
+  "name": "Political Card Maker",
+  "description": "Production-ready Political Theme Card Maker website with Admin Panel, multilingual support, and Razorpay integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

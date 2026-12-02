@@ -1,6 +1,6 @@
 <?php
 /**
- * General Helper Functions
+ * General Helper Functions & Multi-Element PHP GD Card Generator
  */
 
 function get_setting($key, $default = '') {
@@ -30,7 +30,7 @@ function generate_uuid() {
 }
 
 /**
- * PHP GD Card Generation function
+ * Multi-Element PHP GD Card Generation function
  */
 function generate_personalized_card($order_id) {
     global $pdo;
@@ -48,12 +48,11 @@ function generate_personalized_card($order_id) {
     $bg_path = __DIR__ . '/../' . $order['background_image'];
     $photo_path = __DIR__ . '/../' . $order['photo_path'];
 
-    // Fallback if background doesn't exist
+    // Load background image (fixed background uploaded by admin)
     if (!file_exists($bg_path)) {
-        // Create a blank 1000x1000 canvas if template missing
-        $bg = imagecreatetruecolor(1000, 1000);
-        $bg_color = imagecolorallocate($bg, 240, 240, 240);
-        imagefilledrectangle($bg, 0, 0, 1000, 1000, $bg_color);
+        $bg = imagecreatetruecolor(1000, 1250);
+        $bg_color = imagecolorallocate($bg, 255, 255, 255);
+        imagefilledrectangle($bg, 0, 0, 1000, 1250, $bg_color);
     } else {
         $ext = strtolower(pathinfo($bg_path, PATHINFO_EXTENSION));
         if ($ext === 'png') {
@@ -68,7 +67,49 @@ function generate_personalized_card($order_id) {
     $width = imagesx($bg);
     $height = imagesy($bg);
 
-    // Load user photo
+    // Parse elements_json if available
+    $elements = [];
+    if (!empty($order['elements_json'])) {
+        $elements = json_decode($order['elements_json'], true);
+    }
+
+    // Fallback if elements_json empty
+    if (empty($elements)) {
+        $elements = [
+            [
+                'id' => 'legacy_photo',
+                'type' => 'photo',
+                'x' => ($order['photo_x'] ?? 350) / 10,
+                'y' => ($order['photo_y'] ?? 280) / 12.5,
+                'width' => ($order['photo_width'] ?? 300) / 10,
+                'height' => ($order['photo_height'] ?? 350) / 12.5,
+                'shape' => $order['photo_shape'] ?? 'circle'
+            ],
+            [
+                'id' => 'legacy_name',
+                'type' => 'text',
+                'text_type' => 'username',
+                'default_text' => $order['customer_name'],
+                'x' => ($order['name_x'] ?? 500) / 10,
+                'y' => ($order['name_y'] ?? 720) / 12.5,
+                'font_size' => $order['font_size'] ?? 36,
+                'font_color' => $order['font_color'] ?? '#FFFFFF'
+            ],
+            [
+                'id' => 'legacy_add',
+                'type' => 'text',
+                'text_type' => 'additional',
+                'default_text' => $order['additional_text'] ?? '',
+                'x' => ($order['add_text_x'] ?? 500) / 10,
+                'y' => ($order['add_text_y'] ?? 670) / 12.5,
+                'font_size' => $order['add_text_size'] ?? 24,
+                'font_color' => $order['add_text_color'] ?? '#FFD700'
+            ]
+        ];
+    }
+
+    // Load user photo for photo elements
+    $user_img = null;
     if (file_exists($photo_path)) {
         $pext = strtolower(pathinfo($photo_path, PATHINFO_EXTENSION));
         if ($pext === 'png') {
@@ -78,85 +119,78 @@ function generate_personalized_card($order_id) {
         } else {
             $user_img = imagecreatefromwebp($photo_path);
         }
+    }
 
-        if ($user_img) {
-            $uw = imagesx($user_img);
-            $uh = imagesy($user_img);
+    $font_file = __DIR__ . '/../assets/fonts/Poppins-Bold.ttf';
 
-            $px = $order['photo_x'] ?? 350;
-            $py = $order['photo_y'] ?? 280;
-            $pw = $order['photo_width'] ?? 300;
-            $ph = $order['photo_height'] ?? 350;
+    // Render all elements in order
+    foreach ($elements as $el) {
+        if ($el['type'] === 'photo') {
+            if ($user_img) {
+                $uw = imagesx($user_img);
+                $uh = imagesy($user_img);
 
-            // Resize user photo
-            $resized = imagecreatetruecolor($pw, $ph);
-            imagealphablending($resized, false);
-            imagesavealpha($resized, true);
-            imagecopyresampled($resized, $user_img, 0, 0, 0, 0, $pw, $ph, $uw, $uh);
+                $px = intval(($el['x'] / 100) * $width);
+                $py = intval(($el['y'] / 100) * $height);
+                $pw = intval(($el['width'] / 100) * $width);
+                $ph = intval(($el['height'] / 100) * $height);
 
-            // Apply shape (circle or rounded)
-            if (($order['photo_shape'] ?? 'circle') === 'circle') {
-                $circle = imagecreatetruecolor($pw, $ph);
-                imagealphablending($circle, false);
-                imagesavealpha($circle, true);
-                $trans = imagecolorallocatealpha($circle, 0, 0, 0, 127);
-                imagefilledrectangle($circle, 0, 0, $pw, $ph, $trans);
-                $r = $pw / 2;
-                $white = imagecolorallocate($circle, 255, 255, 255);
-                imagefilledellipse($circle, $r, $r, $pw, $ph, $white);
+                $resized = imagecreatetruecolor($pw, $ph);
+                imagealphablending($resized, false);
+                imagesavealpha($resized, true);
+                imagecopyresampled($resized, $user_img, 0, 0, 0, 0, $pw, $ph, $uw, $uh);
 
-                // Masking
-                for ($x = 0; $x < $pw; $x++) {
-                    for ($y = 0; $y < $ph; $y++) {
-                        $rgb = imagecolorat($circle, $x, $y);
-                        if (($rgb >> 24) & 0x7F) {
-                            imagesetpixel($resized, $x, $y, imagecolorallocatealpha($resized, 0, 0, 0, 127));
+                if (($el['shape'] ?? 'circle') === 'circle') {
+                    $circle = imagecreatetruecolor($pw, $ph);
+                    imagealphablending($circle, false);
+                    imagesavealpha($circle, true);
+                    $trans = imagecolorallocatealpha($circle, 0, 0, 0, 127);
+                    imagefilledrectangle($circle, 0, 0, $pw, $ph, $trans);
+                    $r = $pw / 2;
+                    $white = imagecolorallocate($circle, 255, 255, 255);
+                    imagefilledellipse($circle, $r, $r, $pw, $ph, $white);
+
+                    for ($x = 0; $x < $pw; $x++) {
+                        for ($y = 0; $y < $ph; $y++) {
+                            $rgb = imagecolorat($circle, $x, $y);
+                            if (($rgb >> 24) & 0x7F) {
+                                imagesetpixel($resized, $x, $y, imagecolorallocatealpha($resized, 0, 0, 0, 127));
+                            }
                         }
                     }
                 }
-            }
 
-            imagecopy($bg, $resized, $px, $py, 0, 0, $pw, $ph);
+                imagecopy($bg, $resized, $px, $py, 0, 0, $pw, $ph);
+                imagedestroy($resized);
+            }
+        } elseif ($el['type'] === 'text') {
+            $txt = ($el['text_type'] === 'username') ? $order['customer_name'] : ($el['default_text'] ?? '');
+            if (empty($txt)) continue;
+
+            $tx = intval(($el['x'] / 100) * $width);
+            $ty = intval(($el['y'] / 100) * $height);
+            $fsize = intval($el['font_size'] ?? 36);
+
+            $hex = ltrim($el['font_color'] ?? '#FFFFFF', '#');
+            $tr = hexdec(substr($hex, 0, 2));
+            $tg = hexdec(substr($hex, 2, 2));
+            $tb = hexdec(substr($hex, 4, 2));
+            $tcolor = imagecolorallocate($bg, $tr, $tg, $tb);
+
+            if (file_exists($font_file)) {
+                // Center alignment adjustment roughly by string length
+                $bbox = imagettfbbox($fsize, 0, $font_file, $txt);
+                $text_width = abs($bbox[4] - $bbox[0]);
+                $final_x = $tx - ($text_width / 2);
+                imagettftext($bg, $fsize, 0, $final_x, $ty, $tcolor, $font_file, $txt);
+            } else {
+                imagestring($bg, 5, $tx - 50, $ty - 20, $txt, $tcolor);
+            }
         }
     }
 
-    // Add Name & Additional text
-    $name = $order['customer_name'];
-    $nx = $order['name_x'] ?? 500;
-    $ny = $order['name_y'] ?? 720;
-    $font_size = $order['font_size'] ?? 36;
-    
-    // Hex color to RGB
-    $hex = ltrim($order['font_color'] ?? '#FFFFFF', '#');
-    $r = hexdec(substr($hex, 0, 2));
-    $g = hexdec(substr($hex, 2, 2));
-    $b = hexdec(substr($hex, 4, 2));
-    $text_color = imagecolorallocate($bg, $r, $g, $b);
-
-    // Using built-in TTF if available, otherwise imagestring/imagettftext fallback
-    $font_file = __DIR__ . '/../assets/fonts/Poppins-Bold.ttf';
-    if (file_exists($font_file)) {
-        imagettftext($bg, $font_size, 0, $nx - (strlen($name) * $font_size / 4), $ny, $text_color, $font_file, $name);
-        
-        // Additional text
-        if (!empty($order['additional_text'])) {
-            $add_text = $order['additional_text'];
-            $atx = $order['add_text_x'] ?? 500;
-            $aty = $order['add_text_y'] ?? 670;
-            $ats = $order['add_text_size'] ?? 24;
-            $ahex = ltrim($order['add_text_color'] ?? '#FFD700', '#');
-            $ar = hexdec(substr($ahex, 0, 2));
-            $ag = hexdec(substr($ahex, 2, 2));
-            $ab = hexdec(substr($ahex, 4, 2));
-            $add_color = imagecolorallocate($bg, $ar, $ag, $ab);
-            imagettftext($bg, $ats, 0, $atx - (strlen($add_text) * $ats / 4), $aty, $add_color, $font_file, $add_text);
-        }
-    } else {
-        // Fallback to imagestring if TTF missing
-        imagestring($bg, 5, $nx - 50, $ny - 20, $name, $text_color);
-        if (!empty($order['additional_text'])) {
-            imagestring($bg, 4, $atx ?? 450, $aty ?? 670, $order['additional_text'], imagecolorallocate($bg, 255, 215, 0));
-        }
+    if ($user_img) {
+        imagedestroy($user_img);
     }
 
     $gen_filename = 'card_' . $order['order_uuid'] . '.png';
@@ -167,7 +201,6 @@ function generate_personalized_card($order_id) {
 
     $relative_path = 'storage/generated/' . $gen_filename;
     
-    // Update order with generated path and download token
     $token = bin2hex(random_bytes(16));
     $stmt_up = $pdo->prepare("UPDATE orders SET generated_card_path = ?, download_token = ? WHERE id = ?");
     $stmt_up->execute([$relative_path, $token, $order_id]);

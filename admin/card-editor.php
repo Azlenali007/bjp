@@ -5,27 +5,15 @@ $card_id = intval($_GET['id'] ?? 0);
 $success = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $photo_x = intval($_POST['photo_x'] ?? 350);
-    $photo_y = intval($_POST['photo_y'] ?? 280);
-    $photo_width = intval($_POST['photo_width'] ?? 300);
-    $photo_height = intval($_POST['photo_height'] ?? 350);
-    $photo_shape = sanitize($_POST['photo_shape'] ?? 'circle');
-    $name_x = intval($_POST['name_x'] ?? 500);
-    $name_y = intval($_POST['name_y'] ?? 720);
-    $font_size = intval($_POST['font_size'] ?? 36);
-    $font_color = sanitize($_POST['font_color'] ?? '#FFFFFF');
-    $additional_text = sanitize($_POST['additional_text'] ?? '');
-    $add_text_x = intval($_POST['add_text_x'] ?? 500);
-    $add_text_y = intval($_POST['add_text_y'] ?? 670);
-    $add_text_size = intval($_POST['add_text_size'] ?? 24);
-    $add_text_color = sanitize($_POST['add_text_color'] ?? '#FFD700');
-
-    $stmt = $pdo->prepare("UPDATE card_editor_settings SET photo_x = ?, photo_y = ?, photo_width = ?, photo_height = ?, photo_shape = ?, name_x = ?, name_y = ?, font_size = ?, font_color = ?, additional_text = ?, add_text_x = ?, add_text_y = ?, add_text_size = ?, add_text_color = ? WHERE card_design_id = ?");
-    $stmt->execute([$photo_x, $photo_y, $photo_width, $photo_height, $photo_shape, $name_x, $name_y, $font_size, $font_color, $additional_text, $add_text_x, $add_text_y, $add_text_size, $add_text_color, $card_id]);
-    $success = 'Card editor settings updated and saved successfully.';
+    $elements_json = $_POST['elements_json'] ?? '[]';
+    
+    // Save elements_json
+    $stmt = $pdo->prepare("UPDATE card_editor_settings SET elements_json = ? WHERE card_design_id = ?");
+    $stmt->execute([$elements_json, $card_id]);
+    $success = 'Card layout and elements saved successfully.';
 }
 
-$stmt = $pdo->prepare("SELECT c.*, e.* FROM card_designs c JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
+$stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
 $stmt->execute([$card_id]);
 $card = $stmt->fetch();
 
@@ -34,6 +22,12 @@ if (!$card) {
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
+
+$initial_elements = !empty($card['elements_json']) ? $card['elements_json'] : json_encode([
+    ["id" => "photo_1", "type" => "photo", "x" => 35, "y" => 22, "width" => 30, "height" => 35, "shape" => "circle"],
+    ["id" => "text_1", "type" => "text", "text_type" => "username", "default_text" => "Aaris Ahmed", "x" => 50, "y" => 72, "font_size" => 36, "font_color" => "#FFFFFF"],
+    ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
+]);
 ?>
 
 <?php if (!empty($success)): ?>
@@ -42,8 +36,8 @@ if (!$card) {
 
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-        <h2 class="text-2xl font-black text-gray-900">Visual Layout Editor: <?php echo htmlspecialchars($card['title_en']); ?></h2>
-        <p class="text-xs text-gray-500 mt-1">Adjust photo and text positions interactively over the actual card background image.</p>
+        <h2 class="text-2xl font-black text-gray-900">Multi-Element Visual Editor: <?php echo htmlspecialchars($card['title_en']); ?></h2>
+        <p class="text-xs text-gray-500 mt-1">Add, drag, resize, and style multiple photo and text elements over your background card image.</p>
     </div>
     <div class="flex items-center gap-3">
         <a href="card-designs.php" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold px-4 py-2 rounded-xl text-sm transition">
@@ -53,197 +47,234 @@ if (!$card) {
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8" x-data="{
-    activeTab: 'photo',
-    photoX: <?php echo $card['photo_x']; ?>,
-    photoY: <?php echo $card['photo_y']; ?>,
-    photoW: <?php echo $card['photo_width']; ?>,
-    photoH: <?php echo $card['photo_height']; ?>,
-    photoShape: '<?php echo $card['photo_shape']; ?>',
-    nameX: <?php echo $card['name_x']; ?>,
-    nameY: <?php echo $card['name_y']; ?>,
-    fontSize: <?php echo $card['font_size']; ?>,
-    fontColor: '<?php echo $card['font_color']; ?>',
-    sampleName: 'Aaris Ahmed',
-    additionalText: '<?php echo htmlspecialchars($card['additional_text']); ?>',
-    addTextX: <?php echo $card['add_text_x']; ?>,
-    addTextY: <?php echo $card['add_text_y']; ?>,
-    addTextSize: <?php echo $card['add_text_size']; ?>,
-    addTextColor: '<?php echo $card['add_text_color']; ?>',
-    samplePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400'
+    elements: <?php echo $initial_elements; ?>,
+    selectedId: null,
+    samplePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+    init() {
+        if (this.elements.length > 0) {
+            this.selectedId = this.elements[0].id;
+        }
+    },
+    getSelected() {
+        return this.elements.find(el => el.id === this.selectedId) || null;
+    },
+    addPhotoElement() {
+        let newEl = {
+            id: 'photo_' + Date.now(),
+            type: 'photo',
+            x: 40,
+            y: 30,
+            width: 25,
+            height: 30,
+            shape: 'circle'
+        };
+        this.elements.push(newEl);
+        this.selectedId = newEl.id;
+    },
+    addTextElement() {
+        let newEl = {
+            id: 'text_' + Date.now(),
+            type: 'text',
+            text_type: 'additional',
+            default_text: 'New Text',
+            x: 50,
+            y: 50,
+            font_size: 28,
+            font_color: '#FFFFFF'
+        };
+        this.elements.push(newEl);
+        this.selectedId = newEl.id;
+    },
+    duplicateElement(el) {
+        let clone = JSON.parse(JSON.stringify(el));
+        clone.id = el.type + '_' + Date.now();
+        clone.x += 3;
+        clone.y += 3;
+        this.elements.push(clone);
+        this.selectedId = clone.id;
+    },
+    deleteElement(id) {
+        this.elements = this.elements.filter(el => el.id !== id);
+        if (this.elements.length > 0) {
+            this.selectedId = this.elements[0].id;
+        } else {
+            this.selectedId = null;
+        }
+    }
 }">
-    <!-- Left Controls Panel -->
-    <div class="lg:col-span-5 bg-white p-6 rounded-3xl shadow-sm border flex flex-col justify-between">
-        <div class="space-y-6">
-            <!-- Tabs -->
-            <div class="flex bg-gray-100 p-1.5 rounded-2xl gap-1 text-xs font-bold">
-                <button type="button" @click="activeTab = 'photo'" :class="activeTab === 'photo' ? 'bg-indigo-600 text-white shadow' : 'text-gray-600 hover:bg-gray-200'" class="flex-1 py-2.5 rounded-xl transition">Photo Settings</button>
-                <button type="button" @click="activeTab = 'text'" :class="activeTab === 'text' ? 'bg-indigo-600 text-white shadow' : 'text-gray-600 hover:bg-gray-200'" class="flex-1 py-2.5 rounded-xl transition">Name & Text</button>
-                <button type="button" @click="activeTab = 'advanced'" :class="activeTab === 'advanced' ? 'bg-indigo-600 text-white shadow' : 'text-gray-600 hover:bg-gray-200'" class="flex-1 py-2.5 rounded-xl transition">Coordinates</button>
+    <!-- Left Panel: Elements List & Selected Element Settings -->
+    <div class="lg:col-span-5 bg-white p-6 rounded-3xl shadow-sm border flex flex-col justify-between space-y-6">
+        <div class="space-y-4">
+            <!-- Add Elements Bar -->
+            <div class="flex gap-2">
+                <button type="button" @click="addPhotoElement" class="flex-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-image"></i> + Add Photo
+                </button>
+                <button type="button" @click="addTextElement" class="flex-1 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-font"></i> + Add Text
+                </button>
             </div>
 
-            <form method="POST" id="editorForm" class="space-y-4">
-                <input type="hidden" name="photo_x" x-model="photoX">
-                <input type="hidden" name="photo_y" x-model="photoY">
-                <input type="hidden" name="photo_width" x-model="photoW">
-                <input type="hidden" name="photo_height" x-model="photoH">
-                <input type="hidden" name="name_x" x-model="nameX">
-                <input type="hidden" name="name_y" x-model="nameY">
-                <input type="hidden" name="add_text_x" x-model="addTextX">
-                <input type="hidden" name="add_text_y" x-model="addTextY">
+            <!-- Elements List -->
+            <div>
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Card Elements Layer List</label>
+                <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <template x-for="el in elements" :key="el.id">
+                        <div @click="selectedId = el.id" :class="selectedId === el.id ? 'border-indigo-600 bg-indigo-50/50' : 'border-gray-200 hover:bg-gray-50'" class="flex items-center justify-between p-3 rounded-xl border cursor-pointer transition">
+                            <div class="flex items-center gap-3">
+                                <i :class="el.type === 'photo' ? 'fa-solid fa-image text-indigo-600' : 'fa-solid fa-font text-orange-600'"></i>
+                                <div>
+                                    <span class="text-xs font-bold text-gray-900 block" x-text="el.type === 'photo' ? 'Photo Element (' + el.shape + ')' : (el.text_type === 'username' ? 'User Name Field' : el.default_text)"></span>
+                                    <span class="text-[10px] text-gray-400 font-mono" x-text="`X: ${Math.round(el.x)}% Y: ${Math.round(el.y)}%`"></span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" @click.stop="duplicateElement(el)" class="p-1.5 text-gray-400 hover:text-indigo-600" title="Duplicate"><i class="fa-solid fa-copy text-xs"></i></button>
+                                <button type="button" @click.stop="deleteElement(el.id)" class="p-1.5 text-gray-400 hover:text-red-600" title="Delete"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
 
-                <!-- Tab 1: Photo Settings -->
-                <div x-show="activeTab === 'photo'" class="space-y-4">
-                    <h3 class="font-bold text-gray-900 text-sm">User Photograph Configuration</h3>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Photo Shape</label>
-                        <select name="photo_shape" x-model="photoShape" class="w-full px-3 py-2 border rounded-xl text-sm">
-                            <option value="circle">Circle (गोल)</option>
-                            <option value="rectangle">Rectangle (आयताकार)</option>
-                        </select>
+            <!-- Selected Element Settings Form -->
+            <template x-if="getSelected()">
+                <div class="bg-slate-50 p-4 rounded-2xl border space-y-4">
+                    <div class="flex items-center justify-between border-b pb-2">
+                        <span class="text-xs font-bold text-indigo-900 uppercase" x-text="'Editing: ' + (getSelected().type === 'photo' ? 'Photo Element' : 'Text Element')"></span>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Upload Sample Photo for Testing</label>
-                        <input type="file" accept="image/*" @change="const r = new FileReader(); r.onload = (e) => samplePhoto = e.target.result; r.readAsDataURL($event.target.files[0]);" class="w-full text-xs text-gray-500 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-indigo-50 file:text-indigo-700 font-bold">
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
+
+                    <!-- Photo Settings -->
+                    <template x-if="getSelected().type === 'photo'">
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-bold text-gray-700 mb-1">Photo Shape</label>
+                                <select x-model="getSelected().shape" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                    <option value="circle">Circle (गोल)</option>
+                                    <option value="square">Square (वर्ग)</option>
+                                    <option value="rounded">Rounded Rectangle (गोलाकार)</option>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block font-bold text-gray-700 mb-1">Width (%)</label>
+                                    <input type="number" x-model.number="getSelected().width" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-gray-700 mb-1">Height (%)</label>
+                                    <input type="number" x-model.number="getSelected().height" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Text Settings -->
+                    <template x-if="getSelected().type === 'text'">
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-bold text-gray-700 mb-1">Text Type</label>
+                                <select x-model="getSelected().text_type" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                    <option value="username">User Name (Dynamic)</option>
+                                    <option value="additional">Additional Text (Static)</option>
+                                </select>
+                            </div>
+                            <template x-if="getSelected().text_type === 'additional'">
+                                <div>
+                                    <label class="block font-bold text-gray-700 mb-1">Default Text</label>
+                                    <input type="text" x-model="getSelected().default_text" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                </div>
+                            </template>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block font-bold text-gray-700 mb-1">Font Size</label>
+                                    <input type="number" x-model.number="getSelected().font_size" class="w-full px-3 py-2 border rounded-xl bg-white">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-gray-700 mb-1">Text Color</label>
+                                    <input type="color" x-model="getSelected().font_color" class="w-full h-9 p-1 border rounded-xl bg-white cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div class="grid grid-cols-2 gap-2 text-xs">
                         <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Photo Width</label>
-                            <input type="number" x-model.number="photoW" class="w-full px-3 py-2 border rounded-xl text-sm">
+                            <label class="block font-bold text-gray-700 mb-1">Position X (%)</label>
+                            <input type="number" x-model.number="getSelected().x" class="w-full px-3 py-2 border rounded-xl bg-white">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Photo Height</label>
-                            <input type="number" x-model.number="photoH" class="w-full px-3 py-2 border rounded-xl text-sm">
+                            <label class="block font-bold text-gray-700 mb-1">Position Y (%)</label>
+                            <input type="number" x-model.number="getSelected().y" class="w-full px-3 py-2 border rounded-xl bg-white">
                         </div>
                     </div>
                 </div>
-
-                <!-- Tab 2: Name & Text -->
-                <div x-show="activeTab === 'text'" class="space-y-4">
-                    <h3 class="font-bold text-gray-900 text-sm">Name & Additional Text</h3>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Sample Name for Testing</label>
-                        <input type="text" x-model="sampleName" class="w-full px-3 py-2 border rounded-xl text-sm">
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Font Size</label>
-                            <input type="number" name="font_size" x-model.number="fontSize" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Text Color</label>
-                            <input type="color" name="font_color" x-model="fontColor" class="w-full h-10 p-1 border rounded-xl cursor-pointer">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Additional Text</label>
-                        <input type="text" name="additional_text" x-model="additionalText" class="w-full px-3 py-2 border rounded-xl text-sm">
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Add. Text Size</label>
-                            <input type="number" name="add_text_size" x-model.number="addTextSize" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Add. Text Color</label>
-                            <input type="color" name="add_text_color" x-model="addTextColor" class="w-full h-10 p-1 border rounded-xl cursor-pointer">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Tab 3: Coordinates -->
-                <div x-show="activeTab === 'advanced'" class="space-y-4">
-                    <h3 class="font-bold text-gray-900 text-sm">Exact Coordinate Numbers</h3>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Photo X</label>
-                            <input type="number" x-model.number="photoX" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Photo Y</label>
-                            <input type="number" x-model.number="photoY" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Name X</label>
-                            <input type="number" x-model.number="nameX" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Name Y</label>
-                            <input type="number" x-model.number="nameY" class="w-full px-3 py-2 border rounded-xl text-sm">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pt-4 border-t">
-                    <button type="submit" class="w-full bg-gradient-to-r from-orange-600 via-indigo-600 to-green-600 text-white font-bold py-3.5 rounded-xl shadow-xl hover:opacity-95 transition">
-                        Save Card Layout Settings
-                    </button>
-                </div>
-            </form>
+            </template>
         </div>
+
+        <!-- Save Form -->
+        <form method="POST">
+            <input type="hidden" name="elements_json" :value="JSON.stringify(elements)">
+            <button type="submit" class="w-full bg-gradient-to-r from-orange-600 via-indigo-600 to-green-600 text-white font-bold py-3.5 rounded-xl shadow-xl hover:opacity-95 transition">
+                Save All Layout Settings
+            </button>
+        </form>
     </div>
 
-    <!-- Right Live Preview Panel -->
+    <!-- Right Panel: Live Interactive Preview -->
     <div class="lg:col-span-7 bg-white p-6 rounded-3xl shadow-sm border flex flex-col items-center justify-center relative">
         <div class="w-full flex justify-between items-center mb-4">
-            <h3 class="font-bold text-gray-800 text-sm">Live Interactive Card Preview (Drag elements to reposition)</h3>
-            <span class="text-xs bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-bold">HD 1000x1250 Canvas</span>
+            <h3 class="font-bold text-gray-800 text-sm">Live Card Preview (Drag elements to position)</h3>
+            <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-gray-500">Test Photo:</label>
+                <input type="file" accept="image/*" @change="const r = new FileReader(); r.onload = (e) => samplePhoto = e.target.result; r.readAsDataURL($event.target.files[0]);" class="text-xs w-36">
+            </div>
         </div>
 
-        <div class="relative w-full max-w-md aspect-[4/5] bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border flex items-center justify-center">
-            <!-- Background Card Image -->
+        <div class="relative w-full max-w-md aspect-[4/5] bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border flex items-center justify-center select-none">
+            <!-- Background Image -->
             <img src="../<?php echo htmlspecialchars($card['background_image']); ?>" class="absolute inset-0 w-full h-full object-contain pointer-events-none">
 
-            <!-- Draggable Photo Box -->
-            <div class="absolute cursor-move border-2 border-dashed border-indigo-400 bg-indigo-500/30 flex items-center justify-center shadow-lg group"
-                :style="`left: ${(photoX / 1000) * 100}%; top: ${(photoY / 1250) * 100}%; width: ${(photoW / 1000) * 100}%; height: ${(photoH / 1250) * 100}%; border-radius: ${photoShape === 'circle' ? '50%' : '12px'};`"
-                @mousedown.prevent="
-                    let startX = $event.clientX, startY = $event.clientY;
-                    let initialX = photoX, initialY = photoY;
-                    let onMouseMove = (e) => {
-                        photoX = Math.max(0, Math.min(800, initialX + (e.clientX - startX) * 2));
-                        photoY = Math.max(0, Math.min(1000, initialY + (e.clientY - startY) * 2));
-                    };
-                    let onMouseUp = () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
-                    window.addEventListener('mousemove', onMouseMove);
-                    window.addEventListener('mouseup', onMouseUp);
-                ">
-                <img :src="samplePhoto" class="w-full h-full object-cover pointer-events-none" :style="`border-radius: ${photoShape === 'circle' ? '50%' : '12px'};`">
-                <span class="absolute bg-indigo-600 text-white text-[10px] px-2 py-0.5 rounded shadow opacity-0 group-hover:opacity-100 transition">Drag Photo</span>
-            </div>
+            <!-- Loop Elements -->
+            <template x-for="el in elements" :key="el.id">
+                <div @mousedown.stop="selectedId = el.id"
+                    class="absolute cursor-move transition-shadow"
+                    :class="selectedId === el.id ? 'ring-2 ring-indigo-500 ring-offset-2' : ''"
+                    :style="el.type === 'photo' ? 
+                        `left: ${el.x}%; top: ${el.y}%; width: ${el.width}%; height: ${el.height}%;` :
+                        `left: ${el.x}%; top: ${el.y}%; transform: translate(-50%, -50%);`"
+                    @mousedown.prevent="
+                        selectedId = el.id;
+                        let startX = $event.clientX, startY = $event.clientY;
+                        let initialX = el.x, initialY = el.y;
+                        let parentRect = $el.parentElement.getBoundingClientRect();
+                        let onMouseMove = (e) => {
+                            el.x = Math.max(0, Math.min(95, initialX + ((e.clientX - startX) / parentRect.width) * 100));
+                            el.y = Math.max(0, Math.min(95, initialY + ((e.clientY - startY) / parentRect.height) * 100));
+                        };
+                        let onMouseUp = () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
+                        window.addEventListener('mousemove', onMouseMove);
+                        window.addEventListener('mouseup', onMouseUp);
+                    ">
+                    
+                    <!-- Photo Element Render -->
+                    <template x-if="el.type === 'photo'">
+                        <div class="w-full h-full relative group overflow-hidden bg-indigo-500/20 flex items-center justify-center"
+                            :style="el.shape === 'circle' ? 'border-radius: 50%;' : (el.shape === 'rounded' ? 'border-radius: 12px;' : 'border-radius: 0;')">
+                            <img :src="samplePhoto" class="w-full h-full object-cover pointer-events-none" :style="el.shape === 'circle' ? 'border-radius: 50%;' : (el.shape === 'rounded' ? 'border-radius: 12px;' : 'border-radius: 0;')">
+                        </div>
+                    </template>
 
-            <!-- Draggable Name Text -->
-            <div class="absolute cursor-move font-black text-center whitespace-nowrap px-3 py-1 rounded hover:bg-indigo-500/20 transition"
-                :style="`left: ${(nameX / 1000) * 100}%; top: ${(nameY / 1250) * 100}%; font-size: ${fontSize * 0.75}px; color: ${fontColor}; transform: translate(-50%, -50%); text-shadow: 0 2px 4px rgba(0,0,0,0.8);`"
-                @mousedown.prevent="
-                    let startX = $event.clientX, startY = $event.clientY;
-                    let initialX = nameX, initialY = nameY;
-                    let onMouseMove = (e) => {
-                        nameX = Math.max(50, Math.min(950, initialX + (e.clientX - startX) * 2));
-                        nameY = Math.max(50, Math.min(1200, initialY + (e.clientY - startY) * 2));
-                    };
-                    let onMouseUp = () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
-                    window.addEventListener('mousemove', onMouseMove);
-                    window.addEventListener('mouseup', onMouseUp);
-                " x-text="sampleName">
-            </div>
-
-            <!-- Draggable Additional Text -->
-            <div class="absolute cursor-move font-bold text-center whitespace-nowrap px-2 py-0.5 rounded hover:bg-indigo-500/20 transition"
-                :style="`left: ${(addTextX / 1000) * 100}%; top: ${(addTextY / 1250) * 100}%; font-size: ${addTextSize * 0.75}px; color: ${addTextColor}; transform: translate(-50%, -50%); text-shadow: 0 2px 4px rgba(0,0,0,0.8);`"
-                @mousedown.prevent="
-                    let startX = $event.clientX, startY = $event.clientY;
-                    let initialX = addTextX, initialY = addTextY;
-                    let onMouseMove = (e) => {
-                        addTextX = Math.max(50, Math.min(950, initialX + (e.clientX - startX) * 2));
-                        addTextY = Math.max(50, Math.min(1200, initialY + (e.clientY - startY) * 2));
-                    };
-                    let onMouseUp = () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
-                    window.addEventListener('mousemove', onMouseMove);
-                    window.addEventListener('mouseup', onMouseUp);
-                " x-text="additionalText">
-            </div>
+                    <!-- Text Element Render -->
+                    <template x-if="el.type === 'text'">
+                        <div class="font-black text-center whitespace-nowrap px-2 py-0.5 rounded cursor-move"
+                            :style="`font-size: ${el.font_size * 0.75}px; color: ${el.font_color}; text-shadow: 0 2px 4px rgba(0,0,0,0.8);`"
+                            x-text="el.text_type === 'username' ? 'Aaris Ahmed (Name)' : el.default_text">
+                        </div>
+                    </template>
+                </div>
+            </template>
         </div>
-        <p class="text-xs text-gray-400 mt-3 text-center">Click and drag photo or text directly on the card to reposition instantly.</p>
+        <p class="text-xs text-gray-400 mt-3 text-center">Click any element in the list or on the card to configure and drag.</p>
     </div>
 </div>
 

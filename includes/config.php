@@ -79,8 +79,16 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             add_text_y INTEGER DEFAULT 670,
             add_text_size INTEGER DEFAULT 24,
             add_text_color TEXT DEFAULT '#FFD700',
+            elements_json TEXT,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );");
+
+        // Ensure elements_json column exists if table already existed
+        try {
+            $pdo->exec("ALTER TABLE card_editor_settings ADD COLUMN elements_json TEXT;");
+        } catch (Exception $e) {
+            // Column may already exist
+        }
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -204,12 +212,16 @@ if (file_exists(__DIR__ . '/config.local.php')) {
         // Seed default editor settings if empty
         $stmt = $pdo->query("SELECT COUNT(*) FROM card_editor_settings");
         if ($stmt->fetchColumn() == 0) {
-            $pdo->exec("INSERT INTO card_editor_settings (card_design_id, photo_x, photo_y, photo_width, photo_height, photo_shape, border_radius, name_x, name_y, font_size, font_color, text_align, additional_text, add_text_x, add_text_y, add_text_size, add_text_color) VALUES 
-                (1, 350, 280, 300, 350, 'circle', 150, 500, 720, 36, '#FFFFFF', 'center', 'भारतीय जनता पार्टी का समर्थक', 500, 670, 24, '#FFD700'),
-                (2, 350, 280, 300, 350, 'circle', 150, 500, 720, 36, '#FFFFFF', 'center', 'भारतीय राष्ट्रीय कांग्रेस समर्थक', 500, 670, 24, '#00BFFF'),
-                (3, 350, 280, 300, 350, 'circle', 150, 500, 720, 36, '#FFFFFF', 'center', 'भारत का नागरिक', 500, 670, 24, '#00FF00'),
-                (4, 350, 280, 300, 350, 'circle', 150, 500, 720, 36, '#FFFFFF', 'center', 'फिर एक बार मोदी सरकार', 500, 670, 24, '#FF4500');
-            ");
+            $default_elements = json_encode([
+                ["id" => "photo_1", "type" => "photo", "x" => 35, "y" => 22, "width" => 30, "height" => 35, "shape" => "circle"],
+                ["id" => "text_1", "type" => "text", "text_type" => "username", "default_text" => "Aaris Ahmed", "x" => 50, "y" => 72, "font_size" => 36, "font_color" => "#FFFFFF"],
+                ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "भारतीय जनता पार्टी का समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
+            ]);
+            $stmt_ins = $pdo->prepare("INSERT INTO card_editor_settings (card_design_id, elements_json) VALUES (?, ?)");
+            $stmt_ins->execute([1, $default_elements]);
+            $stmt_ins->execute([2, $default_elements]);
+            $stmt_ins->execute([3, $default_elements]);
+            $stmt_ins->execute([4, $default_elements]);
         }
 
     } catch (PDOException $e) {

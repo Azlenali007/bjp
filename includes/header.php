@@ -82,10 +82,6 @@ $english_enabled = get_setting('english_enabled', '1') == '1';
                 <a href="contact.php" class="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition">
                     <i class="fa-solid fa-circle-question text-indigo-600"></i> <?php echo __('support'); ?>
                 </a>
-
-                <a href="admin/login.php" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md transition">
-                    <i class="fa-solid fa-lock"></i> <?php echo __('admin_login'); ?>
-                </a>
             </div>
         </div>
     </header>

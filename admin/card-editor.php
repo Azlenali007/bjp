@@ -1,4 +1,8 @@
 <?php
+error_reporting(E_ALL);
+ini_set('display_errors', 0); // Log errors instead of exposing to visitors
+ini_set('log_errors', 1);
+
 require_once __DIR__ . '/../includes/admin-header.php';
 
 $card_id = intval($_GET['id'] ?? 0);
@@ -8,17 +12,20 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $elements_json = $_POST['elements_json'] ?? '[]';
     
-    // Check if card_editor_settings exists for this card_id
-    $stmt_chk = $pdo->prepare("SELECT id FROM card_editor_settings WHERE card_design_id = ?");
-    $stmt_chk->execute([$card_id]);
-    if ($stmt_chk->fetch()) {
-        $stmt = $pdo->prepare("UPDATE card_editor_settings SET elements_json = ? WHERE card_design_id = ?");
-        $stmt->execute([$elements_json, $card_id]);
-    } else {
-        $stmt = $pdo->prepare("INSERT INTO card_editor_settings (card_design_id, elements_json) VALUES (?, ?)");
-        $stmt->execute([$card_id, $elements_json]);
+    try {
+        $stmt_chk = $pdo->prepare("SELECT id FROM card_editor_settings WHERE card_design_id = ?");
+        $stmt_chk->execute([$card_id]);
+        if ($stmt_chk->fetch()) {
+            $stmt = $pdo->prepare("UPDATE card_editor_settings SET elements_json = ? WHERE card_design_id = ?");
+            $stmt->execute([$elements_json, $card_id]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO card_editor_settings (card_design_id, elements_json) VALUES (?, ?)");
+            $stmt->execute([$card_id, $elements_json]);
+        }
+        $success = 'Card layout and elements saved successfully.';
+    } catch (Exception $e) {
+        $error = 'Failed to save settings: ' . $e->getMessage();
     }
-    $success = 'Card layout and elements saved successfully.';
 }
 
 $stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c LEFT JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
@@ -31,7 +38,7 @@ if (!$card) {
     exit;
 }
 
-$bg_image_url = (strpos($card['background_image'], 'http') === 0 || strpos($card['background_image'], '../') === 0) ? $card['background_image'] : '../' . $card['background_image'];
+$bg_image_url = get_image_url($card['background_image'], true);
 
 $default_elements = [
     ["id" => "photo_1", "type" => "photo", "x" => 35, "y" => 22, "width" => 30, "height" => 35, "shape" => "circle"],
@@ -39,8 +46,74 @@ $default_elements = [
     ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
 ];
 
-$initial_elements = (!empty($card['elements_json'])) ? $card['elements_json'] : json_encode($default_elements);
+$initial_elements_arr = !empty($card['elements_json']) ? json_decode($card['elements_json'], true) : $default_elements;
+if (!is_array($initial_elements_arr)) {
+    $initial_elements_arr = $default_elements;
+}
 ?>
+
+<script>
+    const cardInitialElements = <?php echo json_encode($initial_elements_arr, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    
+    function cardEditorApp() {
+        return {
+            elements: cardInitialElements,
+            selectedId: null,
+            samplePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+            init() {
+                if (this.elements && this.elements.length > 0) {
+                    this.selectedId = this.elements[0].id;
+                }
+            },
+            getSelected() {
+                return this.elements.find(el => el.id === this.selectedId) || null;
+            },
+            addPhotoElement() {
+                let newEl = {
+                    id: 'photo_' + Date.now(),
+                    type: 'photo',
+                    x: 40,
+                    y: 30,
+                    width: 25,
+                    height: 30,
+                    shape: 'circle'
+                };
+                this.elements.push(newEl);
+                this.selectedId = newEl.id;
+            },
+            addTextElement() {
+                let newEl = {
+                    id: 'text_' + Date.now(),
+                    type: 'text',
+                    text_type: 'additional',
+                    default_text: 'New Text',
+                    x: 50,
+                    y: 50,
+                    font_size: 28,
+                    font_color: '#FFFFFF'
+                };
+                this.elements.push(newEl);
+                this.selectedId = newEl.id;
+            },
+            duplicateElement(el) {
+                let clone = JSON.parse(JSON.stringify(el));
+                clone.id = el.type + '_' + Date.now();
+                clone.x += 3;
+                clone.y += 3;
+                this.elements.push(clone);
+                this.selectedId = clone.id;
+            },
+            deleteElement(id) {
+                this.elements = this.elements.filter(el => el.id !== id);
+                if (this.elements.length > 0) {
+                    this.selectedId = this.elements[0].id;
+                } else {
+                    this.selectedId = null;
+                }
+            }
+        };
+    }
+</script>
 
 <?php if (!empty($success)): ?>
     <div class="bg-green-50 border-l-4 border-green-500 p-4 mb-6 text-green-700 rounded-r-lg text-sm"><?php echo htmlspecialchars($success); ?></div>
@@ -61,62 +134,7 @@ $initial_elements = (!empty($card['elements_json'])) ? $card['elements_json'] : 
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-8" x-data="{
-    elements: <?php echo htmlspecialchars($initial_elements, ENT_QUOTES, 'UTF-8'); ?>,
-    selectedId: null,
-    samplePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
-    init() {
-        if (this.elements.length > 0) {
-            this.selectedId = this.elements[0].id;
-        }
-    },
-    getSelected() {
-        return this.elements.find(el => el.id === this.selectedId) || null;
-    },
-    addPhotoElement() {
-        let newEl = {
-            id: 'photo_' + Date.now(),
-            type: 'photo',
-            x: 40,
-            y: 30,
-            width: 25,
-            height: 30,
-            shape: 'circle'
-        };
-        this.elements.push(newEl);
-        this.selectedId = newEl.id;
-    },
-    addTextElement() {
-        let newEl = {
-            id: 'text_' + Date.now(),
-            type: 'text',
-            text_type: 'additional',
-            default_text: 'New Text',
-            x: 50,
-            y: 50,
-            font_size: 28,
-            font_color: '#FFFFFF'
-        };
-        this.elements.push(newEl);
-        this.selectedId = newEl.id;
-    },
-    duplicateElement(el) {
-        let clone = JSON.parse(JSON.stringify(el));
-        clone.id = el.type + '_' + Date.now();
-        clone.x += 3;
-        clone.y += 3;
-        this.elements.push(clone);
-        this.selectedId = clone.id;
-    },
-    deleteElement(id) {
-        this.elements = this.elements.filter(el => el.id !== id);
-        if (this.elements.length > 0) {
-            this.selectedId = this.elements[0].id;
-        } else {
-            this.selectedId = null;
-        }
-    }
-}">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-8" x-data="cardEditorApp()">
     <!-- Left Panel: Elements List & Selected Element Settings -->
     <div class="lg:col-span-5 bg-white p-6 rounded-3xl shadow-sm border flex flex-col justify-between space-y-6">
         <div class="space-y-4">

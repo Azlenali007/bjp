@@ -3,35 +3,50 @@ require_once __DIR__ . '/../includes/admin-header.php';
 
 $card_id = intval($_GET['id'] ?? 0);
 $success = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $elements_json = $_POST['elements_json'] ?? '[]';
     
-    // Save elements_json
-    $stmt = $pdo->prepare("UPDATE card_editor_settings SET elements_json = ? WHERE card_design_id = ?");
-    $stmt->execute([$elements_json, $card_id]);
+    // Check if card_editor_settings exists for this card_id
+    $stmt_chk = $pdo->prepare("SELECT id FROM card_editor_settings WHERE card_design_id = ?");
+    $stmt_chk->execute([$card_id]);
+    if ($stmt_chk->fetch()) {
+        $stmt = $pdo->prepare("UPDATE card_editor_settings SET elements_json = ? WHERE card_design_id = ?");
+        $stmt->execute([$elements_json, $card_id]);
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO card_editor_settings (card_design_id, elements_json) VALUES (?, ?)");
+        $stmt->execute([$card_id, $elements_json]);
+    }
     $success = 'Card layout and elements saved successfully.';
 }
 
-$stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
+$stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c LEFT JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
 $stmt->execute([$card_id]);
 $card = $stmt->fetch();
 
 if (!$card) {
-    echo '<div class="p-8 text-center"><h2 class="text-xl font-bold text-red-600">Card design not found.</h2><a href="card-designs.php" class="text-indigo-600 underline mt-4 block">Back to designs</a></div>';
+    echo '<div class="p-8 text-center max-w-xl mx-auto bg-white rounded-3xl shadow my-12"><h2 class="text-2xl font-bold text-red-600 mb-4">Card Design Not Found</h2><p class="text-gray-600 mb-6">The requested card design ID (' . $card_id . ') does not exist.</p><a href="card-designs.php" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold">Back to Card Designs</a></div>';
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
 
-$initial_elements = !empty($card['elements_json']) ? $card['elements_json'] : json_encode([
+$bg_image_url = (strpos($card['background_image'], 'http') === 0 || strpos($card['background_image'], '../') === 0) ? $card['background_image'] : '../' . $card['background_image'];
+
+$default_elements = [
     ["id" => "photo_1", "type" => "photo", "x" => 35, "y" => 22, "width" => 30, "height" => 35, "shape" => "circle"],
     ["id" => "text_1", "type" => "text", "text_type" => "username", "default_text" => "Aaris Ahmed", "x" => 50, "y" => 72, "font_size" => 36, "font_color" => "#FFFFFF"],
     ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
-]);
+];
+
+$initial_elements = (!empty($card['elements_json'])) ? $card['elements_json'] : json_encode($default_elements);
 ?>
 
 <?php if (!empty($success)): ?>
     <div class="bg-green-50 border-l-4 border-green-500 p-4 mb-6 text-green-700 rounded-r-lg text-sm"><?php echo htmlspecialchars($success); ?></div>
+<?php endif; ?>
+<?php if (!empty($error)): ?>
+    <div class="bg-red-50 border-l-4 border-red-500 p-4 mb-6 text-red-700 rounded-r-lg text-sm"><?php echo htmlspecialchars($error); ?></div>
 <?php endif; ?>
 
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -47,7 +62,7 @@ $initial_elements = !empty($card['elements_json']) ? $card['elements_json'] : js
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8" x-data="{
-    elements: <?php echo $initial_elements; ?>,
+    elements: <?php echo htmlspecialchars($initial_elements, ENT_QUOTES, 'UTF-8'); ?>,
     selectedId: null,
     samplePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
     init() {
@@ -232,7 +247,7 @@ $initial_elements = !empty($card['elements_json']) ? $card['elements_json'] : js
 
         <div class="relative w-full max-w-md aspect-[4/5] bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border flex items-center justify-center select-none">
             <!-- Background Image -->
-            <img src="../<?php echo htmlspecialchars($card['background_image']); ?>" class="absolute inset-0 w-full h-full object-contain pointer-events-none">
+            <img src="<?php echo htmlspecialchars($bg_image_url); ?>" class="absolute inset-0 w-full h-full object-contain pointer-events-none" onerror="this.onerror=null; this.src='../assets/images/cards/bjp_default.png';">
 
             <!-- Loop Elements -->
             <template x-for="el in elements" :key="el.id">

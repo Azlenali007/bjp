@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS `card_editor_settings` (
   `add_text_y` int(11) DEFAULT 670,
   `add_text_size` int(11) DEFAULT 24,
   `add_text_color` varchar(20) DEFAULT '#FFD700',
+  `elements_json` text DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `card_design_id` (`card_design_id`),

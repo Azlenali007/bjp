@@ -1,6 +1,6 @@
 <?php
 error_reporting(E_ALL);
-ini_set('display_errors', 0); // Log errors instead of exposing to visitors
+ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 
 require_once __DIR__ . '/../includes/admin-header.php';
@@ -24,16 +24,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $success = 'Card layout and elements saved successfully.';
     } catch (Exception $e) {
+        error_log("Card Editor Save Error: " . $e->getMessage());
         $error = 'Failed to save settings: ' . $e->getMessage();
     }
 }
 
-$stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c LEFT JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
-$stmt->execute([$card_id]);
-$card = $stmt->fetch();
+// Bulletproof query with automatic schema check for elements_json column
+$card = false;
+try {
+    $stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c LEFT JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
+    $stmt->execute([$card_id]);
+    $card = $stmt->fetch();
+} catch (Exception $e) {
+    try {
+        @$pdo->exec("ALTER TABLE card_editor_settings ADD COLUMN elements_json TEXT;");
+        $stmt = $pdo->prepare("SELECT c.*, e.elements_json FROM card_designs c LEFT JOIN card_editor_settings e ON c.id = e.card_design_id WHERE c.id = ?");
+        $stmt->execute([$card_id]);
+        $card = $stmt->fetch();
+    } catch (Exception $ex) {
+        error_log("Card Editor Fatal SQL Error: " . $ex->getMessage());
+        $error = 'Database query failed: ' . $ex->getMessage();
+    }
+}
 
 if (!$card) {
-    echo '<div class="p-8 text-center max-w-xl mx-auto bg-white rounded-3xl shadow my-12"><h2 class="text-2xl font-bold text-red-600 mb-4">Card Design Not Found</h2><p class="text-gray-600 mb-6">The requested card design ID (' . $card_id . ') does not exist.</p><a href="card-designs.php" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold">Back to Card Designs</a></div>';
+    echo '<div class="p-8 text-center max-w-xl mx-auto bg-white rounded-3xl shadow my-12"><h2 class="text-2xl font-bold text-red-600 mb-4">Card Design Not Found</h2><p class="text-gray-600 mb-6">The requested card design ID (' . $card_id . ') does not exist or could not be loaded.</p><a href="card-designs.php" class="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold">Back to Card Designs</a></div>';
     require_once __DIR__ . '/../includes/footer.php';
     exit;
 }
@@ -124,7 +139,7 @@ if (!is_array($initial_elements_arr)) {
 
 <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-        <h2 class="text-2xl font-black text-gray-900">Multi-Element Visual Editor: <?php echo htmlspecialchars($card['title_en']); ?></h2>
+        <h2 class="text-2xl font-black text-gray-900">Multi-Element Visual Editor: <?php echo htmlspecialchars($card['title_en'] ?? 'Card'); ?></h2>
         <p class="text-xs text-gray-500 mt-1">Add, drag, resize, and style multiple photo and text elements over your background card image.</p>
     </div>
     <div class="flex items-center gap-3">

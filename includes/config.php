@@ -83,12 +83,9 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );");
 
-        // Ensure elements_json column exists if table already existed
         try {
             $pdo->exec("ALTER TABLE card_editor_settings ADD COLUMN elements_json TEXT;");
-        } catch (Exception $e) {
-            // Column may already exist
-        }
+        } catch (Exception $e) {}
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,8 +109,15 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             razorpay_payment_id TEXT,
             download_token TEXT,
             download_count INTEGER DEFAULT 0,
+            gateway TEXT DEFAULT 'razorpay',
+            is_test INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );");
+
+        try {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN gateway TEXT DEFAULT 'razorpay';");
+            $pdo->exec("ALTER TABLE orders ADD COLUMN is_test INTEGER DEFAULT 0;");
+        } catch (Exception $e) {}
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -124,8 +128,15 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             currency TEXT DEFAULT 'INR',
             status TEXT NOT NULL,
             method TEXT,
+            gateway TEXT DEFAULT 'razorpay',
+            is_test INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );");
+
+        try {
+            $pdo->exec("ALTER TABLE payments ADD COLUMN gateway TEXT DEFAULT 'razorpay';");
+            $pdo->exec("ALTER TABLE payments ADD COLUMN is_test INTEGER DEFAULT 0;");
+        } catch (Exception $e) {}
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS website_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,6 +187,8 @@ if (file_exists(__DIR__ . '/config.local.php')) {
                 ['razorpay_key_secret', 'mocksecretkey'],
                 ['razorpay_webhook_secret', ''],
                 ['razorpay_enabled', '1'],
+                ['testing_gateway_enabled', '1'],
+                ['testing_simulate_status', 'success'],
                 ['test_mode', '1'],
                 ['default_language', 'hi'],
                 ['hindi_enabled', '1'],
@@ -185,6 +198,20 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             $stmt_ins = $pdo->prepare("INSERT INTO website_settings (setting_key, setting_value) VALUES (?, ?)");
             foreach ($defaults as $d) {
                 $stmt_ins->execute($d);
+            }
+        } else {
+            // Ensure new settings exist if already seeded
+            $check_sets = [
+                ['razorpay_enabled', '1'],
+                ['testing_gateway_enabled', '1'],
+                ['testing_simulate_status', 'success']
+            ];
+            foreach ($check_sets as $cs) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM website_settings WHERE setting_key = ?");
+                $st->execute([$cs[0]]);
+                if ($st->fetchColumn() == 0) {
+                    $pdo->prepare("INSERT INTO website_settings (setting_key, setting_value) VALUES (?, ?)")->execute($cs);
+                }
             }
         }
 
@@ -215,7 +242,7 @@ if (file_exists(__DIR__ . '/config.local.php')) {
             $default_elements = json_encode([
                 ["id" => "photo_1", "type" => "photo", "x" => 35, "y" => 22, "width" => 30, "height" => 35, "shape" => "circle"],
                 ["id" => "text_1", "type" => "text", "text_type" => "username", "default_text" => "Aaris Ahmed", "x" => 50, "y" => 72, "font_size" => 36, "font_color" => "#FFFFFF"],
-                ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "भारतीय जनता पार्टी का समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
+                ["id" => "text_2", "type" => "text", "text_type" => "additional", "default_text" => "समर्थक", "x" => 50, "y" => 67, "font_size" => 24, "font_color" => "#FFD700"]
             ]);
             $stmt_ins = $pdo->prepare("INSERT INTO card_editor_settings (card_design_id, elements_json) VALUES (?, ?)");
             $stmt_ins->execute([1, $default_elements]);

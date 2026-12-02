@@ -25,7 +25,7 @@ if (!$card) {
 
     <div class="bg-white rounded-3xl shadow-xl overflow-hidden border grid grid-cols-1 md:grid-cols-2 gap-8 p-8">
         <div class="bg-slate-100 rounded-2xl p-4 flex items-center justify-center aspect-[4/5] overflow-hidden">
-            <img src="<?php echo htmlspecialchars($card['background_image']); ?>" alt="" class="max-h-full rounded-xl shadow-lg object-contain">
+            <img src="<?php echo htmlspecialchars(get_image_url($card['background_image'])); ?>" alt="" class="max-h-full rounded-xl shadow-lg object-contain">
         </div>
 
         <div class="flex flex-col justify-between space-y-6">

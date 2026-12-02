@@ -55,7 +55,7 @@ if (!empty($category_slug)) {
                 <div class="bg-white rounded-2xl p-4 shadow-sm hover:shadow-xl transition border group flex flex-col justify-between">
                     <div>
                         <div class="relative rounded-xl overflow-hidden mb-4 bg-gray-100 aspect-[4/5]">
-                            <img src="<?php echo htmlspecialchars($card['thumbnail']); ?>" alt="" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <img src="<?php echo htmlspecialchars(get_image_url($card['thumbnail'])); ?>" alt="" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                             <?php if ($card['is_new']): ?>
                                 <span class="absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow">NEW</span>
                             <?php endif; ?>

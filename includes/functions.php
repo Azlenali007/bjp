@@ -29,6 +29,16 @@ function generate_uuid() {
     );
 }
 
+function get_image_url($path, $is_admin = false) {
+    if (empty($path)) return '';
+    if (strpos($path, 'http') === 0 || strpos($path, 'data:') === 0) return $path;
+    $prefix = $is_admin ? '../' : '';
+    if (strpos($path, 'storage/uploads/') === 0 || strpos($path, 'storage/generated/') === 0) {
+        return $prefix . 'image.php?path=' . urlencode($path);
+    }
+    return $prefix . $path;
+}
+
 /**
  * Multi-Element PHP GD Card Generation function
  */
@@ -178,7 +188,6 @@ function generate_personalized_card($order_id) {
             $tcolor = imagecolorallocate($bg, $tr, $tg, $tb);
 
             if (file_exists($font_file)) {
-                // Center alignment adjustment roughly by string length
                 $bbox = imagettfbbox($fsize, 0, $font_file, $txt);
                 $text_width = abs($bbox[4] - $bbox[0]);
                 $final_x = $tx - ($text_width / 2);

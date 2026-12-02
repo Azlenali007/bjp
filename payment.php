@@ -34,7 +34,7 @@ require_once __DIR__ . '/includes/header.php';
 
         <div class="bg-slate-50 rounded-2xl p-6 mb-8 border space-y-4">
             <div class="flex items-center gap-4 pb-4 border-b">
-                <img src="<?php echo htmlspecialchars($order['background_image']); ?>" alt="" class="w-16 h-20 object-cover rounded-xl shadow">
+                <img src="<?php echo htmlspecialchars(get_image_url($order['background_image'])); ?>" alt="" class="w-16 h-20 object-cover rounded-xl shadow">
                 <div>
                     <span class="text-xs font-bold text-indigo-600 uppercase">Selected Card</span>
                     <h3 class="font-black text-gray-900 text-lg"><?php echo htmlspecialchars($current_lang === 'hi' ? $order['title_hi'] : $order['title_en']); ?></h3>

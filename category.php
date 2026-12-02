@@ -19,7 +19,11 @@ $categories = $stmt->fetchAll();
             <a href="cards.php?category=<?php echo htmlspecialchars($cat['slug']); ?>" class="group bg-white rounded-3xl p-6 shadow-md hover:shadow-2xl transition transform hover:-translate-y-2 border border-gray-100 flex flex-col justify-between">
                 <div>
                     <div class="h-48 rounded-2xl bg-gradient-to-br from-orange-500/10 via-indigo-500/10 to-green-500/10 flex items-center justify-center mb-6 overflow-hidden relative">
-                        <i class="fa-solid fa-flag text-6xl text-indigo-600 group-hover:scale-110 transition"></i>
+                        <?php if (!empty($cat['image'])): ?>
+                            <img src="<?php echo htmlspecialchars(get_image_url($cat['image'])); ?>" alt="" class="w-full h-full object-cover">
+                        <?php else: ?>
+                            <i class="fa-solid fa-flag text-6xl text-indigo-600 group-hover:scale-110 transition"></i>
+                        <?php endif; ?>
                     </div>
                     <h3 class="text-2xl font-black text-gray-900 group-hover:text-indigo-600 transition">
                         <?php echo htmlspecialchars($current_lang === 'hi' ? $cat['name_hi'] : $cat['name_en']); ?>

@@ -82,7 +82,7 @@ $latest_cards = $stmt_lat->fetchAll();
                 <div>
                     <div class="h-40 rounded-2xl bg-gradient-to-br from-orange-500/10 via-indigo-500/10 to-green-500/10 flex items-center justify-center mb-6 overflow-hidden relative group-hover:scale-102 transition">
                         <?php if (!empty($cat['image'])): ?>
-                            <img src="<?php echo htmlspecialchars($cat['image']); ?>" alt="" class="w-full h-full object-cover rounded-2xl">
+                            <img src="<?php echo htmlspecialchars(get_image_url($cat['image'])); ?>" alt="" class="w-full h-full object-cover rounded-2xl">
                         <?php else: ?>
                             <i class="fa-solid fa-flag text-5xl text-indigo-600 group-hover:scale-110 transition"></i>
                         <?php endif; ?>

@@ -65,6 +65,61 @@ require_once __DIR__ . '/includes/header.php';
             </button>
             <p class="text-center text-xs text-gray-500">Secured by Razorpay. UPI, Credit/Debit Cards, NetBanking supported.</p>
         </div>
+
+        <?php if (get_setting('testing_gateway_enabled', '0') == '1'): ?>
+            <div class="mt-8 pt-6 border-t border-dashed border-orange-300 bg-orange-50 p-6 rounded-2xl">
+                <div class="flex items-center gap-2 text-orange-800 font-bold mb-2">
+                    <i class="fa-solid fa-flask"></i> Internal Testing Gateway (Simulated Payments)
+                </div>
+                <p class="text-xs text-gray-600 mb-4">Test card photo uploads, text positioning, preview, and HD PNG card generation without making a real payment.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button onclick="processTestPayment('success')" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check"></i> Simulate Success
+                    </button>
+                    <button onclick="processTestPayment('failed')" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Simulate Fail
+                    </button>
+                    <button onclick="processTestPayment('pending')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-4 rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-clock"></i> Simulate Pending
+                    </button>
+                </div>
+            </div>
+            <script>
+            function processTestPayment(status) {
+                Swal.fire({
+                    title: 'Processing Test Payment...',
+                    text: 'Simulating ' + status + ' transaction',
+                    allowOutsideClick: false,
+                    didOpen: () => { Swal.showLoading(); }
+                });
+
+                fetch('api/verify-payment.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        order_id: <?php echo $order['id']; ?>,
+                        gateway: 'testing'
+                    })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Test Payment Successful!',
+                            text: 'Card generated successfully.',
+                            timer: 1500,
+                            showConfirmButton: false
+                        }).then(() => {
+                            window.location.href = 'download.php?token=' + data.download_token;
+                        });
+                    } else {
+                        Swal.fire('Test Payment Result', data.message || 'Simulated payment outcome received.', 'info');
+                    }
+                });
+            }
+            </script>
+        <?php endif; ?>
     </div>
 </div>
 

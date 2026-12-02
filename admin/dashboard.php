@@ -2,13 +2,14 @@
 require_once __DIR__ . '/../includes/admin-header.php';
 
 // Fetch statistics from MySQL / SQLite
-$total_orders = $pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
-$total_revenue = $pdo->query("SELECT SUM(amount) FROM orders WHERE payment_status = 'success'")->fetchColumn() ?: 0;
-$success_payments = $pdo->query("SELECT COUNT(*) FROM orders WHERE payment_status = 'success'")->fetchColumn();
-$pending_payments = $pdo->query("SELECT COUNT(*) FROM orders WHERE payment_status = 'pending'")->fetchColumn();
+$total_orders = $pdo->query("SELECT COUNT(*) FROM orders WHERE is_test = 0 OR is_test IS NULL")->fetchColumn();
+$total_revenue = $pdo->query("SELECT SUM(amount) FROM orders WHERE payment_status = 'success' AND (is_test = 0 OR is_test IS NULL)")->fetchColumn() ?: 0;
+$success_payments = $pdo->query("SELECT COUNT(*) FROM orders WHERE payment_status = 'success' AND (is_test = 0 OR is_test IS NULL)")->fetchColumn();
+$pending_payments = $pdo->query("SELECT COUNT(*) FROM orders WHERE payment_status = 'pending' AND (is_test = 0 OR is_test IS NULL)")->fetchColumn();
+$total_test_orders = $pdo->query("SELECT COUNT(*) FROM orders WHERE is_test = 1")->fetchColumn();
 $total_categories = $pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
 $total_designs = $pdo->query("SELECT COUNT(*) FROM card_designs")->fetchColumn();
-$total_downloads = $pdo->query("SELECT SUM(download_count) FROM orders")->fetchColumn() ?: 0;
+$total_downloads = $pdo->query("SELECT SUM(download_count) FROM orders WHERE is_test = 0 OR is_test IS NULL")->fetchColumn() ?: 0;
 $total_customers = $pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
 ?>
 
